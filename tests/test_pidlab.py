@@ -105,6 +105,19 @@ class CliTests(unittest.TestCase):
         self.assertIn("rise time", text)
         self.assertIn("overshoot", text)
 
+    def test_csv_export_has_a_row_per_step(self):
+        import os
+        import tempfile
+        path = os.path.join(tempfile.mkdtemp(), "run.csv")
+        status, _ = self.run_cli(["--kp", "0.5", "--ki", "20", "--duration", "0.05",
+                                  "--dt", "0.001", "--csv", path])
+        self.assertEqual(status, 0)
+        with open(path, encoding="utf-8") as fh:
+            rows = fh.read().strip().split("\n")
+        self.assertEqual(rows[0], "time_s,speed_rad_s,voltage_v,setpoint_rad_s")
+        self.assertEqual(len(rows) - 1, 51)  # 0.05 s at 1 ms, both ends included
+        self.assertEqual(len(rows[1].split(",")), 4)
+
     def test_json_output_parses(self):
         status, text = self.run_cli(["--kp", "1", "--ki", "10", "--json"])
         data = json.loads(text)

@@ -24,6 +24,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dt", type=float, default=0.0005, help="integration step, seconds")
     parser.add_argument("--limit", type=float, default=12.0, help="voltage limit, symmetric")
     parser.add_argument("--filter", type=float, default=0.0, help="derivative filter time constant")
+    parser.add_argument("--csv", default=None, help="write the run as time,speed,voltage,setpoint")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--version", action="version", version=f"pidlab {__version__}")
     args = parser.parse_args(argv)
@@ -34,6 +35,14 @@ def main(argv: list[str] | None = None) -> int:
               derivative_filter=args.filter)
     run = simulate(motor, pid, args.setpoint, duration=args.duration, dt=args.dt)
     m = metrics(run)
+
+    if args.csv:
+        # a bench trace can be compared against this file row by row, which is the first step
+        # towards fitting the motor constants instead of trusting the defaults
+        with open(args.csv, "w", encoding="utf-8") as fh:
+            fh.write("time_s,speed_rad_s,voltage_v,setpoint_rad_s\n")
+            for t, speed, voltage in zip(run.times, run.speeds, run.voltages):
+                fh.write(f"{t:.6f},{speed:.6f},{voltage:.6f},{args.setpoint:g}\n")
 
     if args.json:
         print(json.dumps(m.as_dict(), indent=2))
