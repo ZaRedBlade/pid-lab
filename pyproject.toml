@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pid-lab"
+version = "0.1.0"
+description = "Tune a PID on a simulated DC motor and read the step response."
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "Adham Elzorkani"}]
+keywords = ["control", "pid", "simulation", "dc-motor", "robotics"]
+
+[project.scripts]
+pidlab = "pidlab.cli:main"
+
+[tool.setuptools]
+packages = ["pidlab"]

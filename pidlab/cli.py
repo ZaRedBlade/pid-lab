@@ -1,0 +1,53 @@
+"""Command line: simulate a step response and print what it did."""
+
+from __future__ import annotations
+
+import argparse
+import json
+
+from . import __version__
+from .controller import PID
+from .plant import Motor
+from .sim import metrics, simulate
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="pidlab",
+        description="Step a simulated DC motor with a PID and report the response.",
+    )
+    parser.add_argument("--kp", type=float, required=True)
+    parser.add_argument("--ki", type=float, default=0.0)
+    parser.add_argument("--kd", type=float, default=0.0)
+    parser.add_argument("--setpoint", type=float, default=100.0, help="target speed, rad/s")
+    parser.add_argument("--duration", type=float, default=0.5, help="seconds to simulate")
+    parser.add_argument("--dt", type=float, default=0.0005, help="integration step, seconds")
+    parser.add_argument("--limit", type=float, default=12.0, help="voltage limit, symmetric")
+    parser.add_argument("--filter", type=float, default=0.0, help="derivative filter time constant")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--version", action="version", version=f"pidlab {__version__}")
+    args = parser.parse_args(argv)
+
+    motor = Motor()
+    pid = PID(kp=args.kp, ki=args.ki, kd=args.kd,
+              output_min=-args.limit, output_max=args.limit,
+              derivative_filter=args.filter)
+    run = simulate(motor, pid, args.setpoint, duration=args.duration, dt=args.dt)
+    m = metrics(run)
+
+    if args.json:
+        print(json.dumps(m.as_dict(), indent=2))
+        return 0
+
+    print(f"setpoint {args.setpoint:g} rad/s   kp={args.kp:g} ki={args.ki:g} kd={args.kd:g}")
+    print(f"rise time      {m.rise_time if m.rise_time is not None else 'never reached 90%'}")
+    print(f"overshoot      {m.overshoot_pct:.1f}%")
+    print(f"settling time  {m.settling_time if m.settling_time is not None else 'never settled'}")
+    print(f"steady state   {m.steady_state_error:.3f} rad/s off target")
+    print(f"peak voltage   {m.peak_voltage:.2f} V of {args.limit:g} V allowed")
+    print(f"ISE            {m.ise:.1f}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
