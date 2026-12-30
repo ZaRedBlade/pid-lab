@@ -7,6 +7,7 @@ import json
 
 from . import __version__
 from .controller import PID
+from .fitting import fit, load_trace
 from .plant import Motor
 from .sim import metrics, simulate
 
@@ -16,7 +17,12 @@ def main(argv: list[str] | None = None) -> int:
         prog="pidlab",
         description="Step a simulated DC motor with a PID and report the response.",
     )
-    parser.add_argument("--kp", type=float, required=True)
+    parser.add_argument("--kp", type=float, default=None,
+                        help="proportional gain; not needed with --fit")
+    parser.add_argument("--fit", default=None,
+                        help="fit the motor constants to a measured run (CSV from --csv)")
+    parser.add_argument("--fix-inertia", type=float, default=None,
+                        help="with --fit: a known inertia in kg m^2, which makes R identifiable")
     parser.add_argument("--ki", type=float, default=0.0)
     parser.add_argument("--kd", type=float, default=0.0)
     parser.add_argument("--setpoint", type=float, default=100.0, help="target speed, rad/s")
@@ -28,6 +34,32 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--version", action="version", version=f"pidlab {__version__}")
     args = parser.parse_args(argv)
+
+    if args.fit:
+        try:
+            trace = load_trace(args.fit)
+        except (OSError, ValueError) as exc:
+            print(f"cannot read {args.fit}: {exc}")
+            return 2
+        result = fit(trace, fix_inertia=args.fix_inertia)
+        if args.json:
+            print(json.dumps(result.as_dict(), indent=2))
+            return 0
+        m = result.motor
+        print(f"fitted to {args.fit}: {len(trace)} samples at {1.0 / trace.dt:.0f} Hz")
+        print(f"  resistance  {m.resistance:.3f} ohm")
+        print(f"  back-emf    {m.back_emf:.5f} V per rad/s   (Kt set equal to it)")
+        print(f"  inertia     {m.inertia:.3e} kg m^2"
+              + ("  (given, not fitted)" if args.fix_inertia else ""))
+        print(f"  inductance  {m.inductance:.4f} H  (held at its default: not identifiable here)")
+        print(f"residual {result.residual:.4f} of full scale, from {result.starting_residual:.4f} "
+              "before fitting")
+        print(result.note)
+        return 0
+
+    if args.kp is None:
+        print("pass --kp to simulate, or --fit to fit a measured run")
+        return 2
 
     motor = Motor()
     pid = PID(kp=args.kp, ki=args.ki, kd=args.kd,

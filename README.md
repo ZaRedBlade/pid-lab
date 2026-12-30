@@ -62,6 +62,38 @@ you would be looking at an integrator failure and blaming the gains.
   hard the other way and the loop brakes on its own way out of saturation, which reads as a
   slow response and is genuinely confusing to tune.
 
+## Fitting a real motor
+
+The defaults are a plausible hobby motor, not your motor. `--csv` writes a run as
+`time_s,speed_rad_s,voltage_v,setpoint_rad_s`, and `--fit` goes the other way: it replays the
+recorded voltage through a candidate motor and moves the constants until the predicted speed
+follows the measured one.
+
+```bash
+$ python3 -m pidlab --fit bench-run.csv --fix-inertia 6e-5
+fitted to bench-run.csv: 301 samples at 1000 Hz
+  resistance  2.199 ohm
+  back-emf    0.04000 V per rad/s   (Kt set equal to it)
+  inertia     6.000e-05 kg m^2  (given, not fitted)
+  inductance  0.0025 H  (held at its default: not identifiable here)
+residual 0.0001 of full scale, from 0.9122 before fitting
+```
+
+On a trace generated from known constants, that is a recovery of both numbers to three
+figures. Which brings the honest part, and it is the most useful thing this feature taught me:
+
+**From speed alone you can identify Ke and the product J·R, not R and J separately.** The
+torque gain is Kt/R and the acceleration is Kt·V/(J·R), so R and J trade against each other
+exactly. Without `--fix-inertia` the fit lands on the right J·R with both individual numbers
+wrong, and the tool says so instead of printing a confident answer. Give it an inertia from a
+spin-down test or a datasheet and R becomes identifiable. Inductance is worse: its time constant
+is a couple of milliseconds, so at any realistic sample rate the current transient is over
+before the first sample, and it stays at its default.
+
+A good residual is also not proof. A different motor with a similar time constant and a similar
+no-load speed can fit a short trace nearly as well, which is why the CLI prints the residual
+before and after and refuses to call a fit close when it is not.
+
 ## Reading the response
 
 Rise time is 10% to 90% of the setpoint. Overshoot is measured against the setpoint. Settling
@@ -81,8 +113,9 @@ comparing two gain sets on the same plant.
 - Speed control only, no position loop, no field weakening, no commutation.
 
 So: trust it for relative comparisons (this gain set against that one, this filter against
-none) and for spotting instability before hardware. Do not trust it as a model of a specific
-motor until you have fitted R, L, Ke and J to a measurement.
+none) and for spotting instability before hardware. With a bench trace it can be fitted to a
+specific motor, but only as far as the data allows: Ke and J·R from speed alone, and R as well
+once you supply the inertia.
 
 ## Tests
 
@@ -90,17 +123,21 @@ motor until you have fitted R, L, Ke and J to a measurement.
 python3 -m unittest discover -v
 ```
 
-16 tests: the plant's no-load speed against the analytic value, zero and negative voltage
+29 tests: the plant's no-load speed against the analytic value, zero and negative voltage
 behaviour, output clamping, the integral staying put under saturation and moving when there
 is headroom, derivative on measurement, a reasonable gain set reaching the setpoint, more gain
 producing more overshoot, the voltage limit holding, zero gain producing no motion, and the
-CLI in both text and JSON.
+CLI in both text and JSON, plus the fitting path: trace loading including both rejection
+cases, the generating motor reproducing its own trace, a very different motor not reproducing
+it, Ke recovered to three figures, J*R recovered, R recovered once the inertia is given, the fit
+beating its starting point, a trace no passive motor can explain being reported as a poor fit,
+and the identifiability flags.
 
 ## Next
 
 1. A step-response plot written to a PNG, so a gain sweep is one image instead of a table.
-2. Ziegler-Nichols and relay auto-tuning, with the resulting gains handed straight back.
-3. Position control with a trapezoidal profile, which is what a servo actually needs.
-4. A CSV export of the run, so a bench test can be compared against the simulation.
+2. Position control with a trapezoidal profile, which is what a servo actually needs.
+3. Ziegler-Nichols and relay auto-tuning, with the resulting gains handed straight back.
+4. A spin-down helper: drop the voltage, fit the decay, and hand the inertia back to `--fit`.
 
 MIT licensed.
